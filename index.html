@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 逃難遊戲：虎科大危機</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        /* 畫布全螢幕 */
+        #glcanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* UI 覆蓋層 */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: rgba(0, 0, 0, 0.85);
+            color: white;
+            z-index: 10;
+            transition: opacity 0.3s ease;
+            backdrop-filter: blur(8px);
+        }
+
+        .panel {
+            background: rgba(20, 20, 20, 0.8);
+            padding: 40px 60px;
+            border-radius: 16px;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(255, 0, 0, 0.3);
+            border: 2px solid rgba(255, 50, 50, 0.4);
+            max-width: 600px;
+        }
+
+        h1 {
+            margin-top: 0;
+            font-size: 38px;
+            margin-bottom: 20px;
+            letter-spacing: 2px;
+            color: #ff3333;
+            text-shadow: 0 0 10px rgba(255,0,0,0.5);
+        }
+
+        /* 遊戲介紹與劇情 */
+        .story-intro {
+            font-size: 20px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            color: #eee;
+            background: rgba(255, 0, 0, 0.1);
+            padding: 20px;
+            border-left: 5px solid #ff3333;
+            text-align: left;
+            border-radius: 4px;
+        }
+
+        .story-intro .highlight {
+            color: #ffcc00;
+            font-weight: bold;
+            font-size: 24px;
+        }
+
+        /* 進入遊戲大按鈕 */
+        #enter-btn {
+            background-color: #ff3333;
+            color: white;
+            border: none;
+            padding: 18px 50px;
+            font-size: 24px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 20px;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(255, 0, 0, 0.4);
+        }
+
+        #enter-btn:hover {
+            background-color: #ff0000;
+            transform: scale(1.05);
+            box-shadow: 0 6px 20px rgba(255, 0, 0, 0.6);
+        }
+
+        #enter-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* 按鈕禁用狀態 (下載地圖中) */
+        #enter-btn:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+            color: #aaa;
+            border: 1px solid #777;
+        }
+
+        /* 檔案上傳按鈕樣式 */
+        .file-upload-wrapper {
+            margin-top: 10px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .custom-file-upload {
+            display: inline-block;
+            padding: 8px 16px;
+            cursor: pointer;
+            background-color: transparent;
+            color: #aaa;
+            border-radius: 4px;
+            border: 1px solid #666;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+
+        .custom-file-upload:hover {
+            color: #fff;
+            border-color: #fff;
+            background-color: rgba(255,255,255,0.1);
+        }
+
+        .instructions {
+            margin-top: 25px;
+            font-size: 14px;
+            color: #bbb;
+            text-align: left;
+            line-height: 1.6;
+            background: rgba(0,0,0,0.5);
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .instructions span {
+            color: #fff;
+            font-weight: bold;
+            background: #333;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        #loading-text {
+            color: #ffca28;
+            font-weight: bold;
+            display: none;
+            margin-top: 15px;
+            font-size: 16px;
+        }
+
+        /* 畫面中央的準星 */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 6px;
+            height: 6px;
+            background-color: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 5;
+            display: none;
+            box-shadow: 0 0 4px rgba(0,0,0,0.8);
+        }
+
+        /* 體力條 UI */
+        #stamina-container {
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            width: 250px;
+            height: 15px;
+            background-color: rgba(0, 0, 0, 0.6);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            z-index: 5;
+            display: none;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+        }
+
+        #stamina-bar {
+            width: 100%;
+            height: 100%;
+            background-color: #4CAF50;
+            transition: background-color 0.3s;
+        }
+
+        /* 倒數計時器 UI */
+        #timer-display {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 48px;
+            font-weight: bold;
+            color: #fff;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 10px 30px;
+            border-radius: 12px;
+            border: 2px solid #fff;
+            z-index: 5;
+            display: none;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            font-family: monospace;
+        }
+
+        /* 倒數低於10秒的警告動畫 */
+        @keyframes timerWarning {
+            0% { color: #ff3333; transform: translateX(-50%) scale(1); border-color: #ff3333; }
+            50% { color: #fff; transform: translateX(-50%) scale(1.1); border-color: #fff; }
+            100% { color: #ff3333; transform: translateX(-50%) scale(1); border-color: #ff3333; }
+        }
+
+        .warning-mode {
+            animation: timerWarning 0.5s infinite !important;
+            background-color: rgba(100, 0, 0, 0.7) !important;
+        }
+
+        /* 遊戲結束結果畫面 */
+        #result-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: rgba(0, 0, 0, 0.9);
+            color: white;
+            z-index: 20;
+            display: none;
+        }
+
+        #result-title {
+            font-size: 64px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-shadow: 0 0 20px currentColor;
+        }
+
+        #result-sub {
+            font-size: 24px;
+            margin-bottom: 40px;
+            color: #ddd;
+        }
+
+        #retry-btn {
+            background-color: #fff;
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        #retry-btn:hover {
+            background-color: #ccc;
+        }
+
+    </style>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.150.1/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="crosshair"></div>
+
+    <div id="stamina-container">
+        <div id="stamina-bar"></div>
+    </div>
+
+    <div id="timer-display">01:00</div>
+
+    <div id="result-layer">
+        <div id="result-title"></div>
+        <div id="result-sub"></div>
+        <button id="retry-btn">重新挑戰</button>
+    </div>
+
+    <div id="ui-layer">
+        <div class="panel">
+            <h1>虎科大逃脫</h1>
+            
+            <div class="story-intro">
+                <span class="highlight">緊急警報！</span><br>
+                阿共打過來虎科大了，飛彈快降落到地面了！<br>
+                請在 <span style="color:red; font-weight:bold;">60秒</span> 內逃到<span class="highlight">地圖外</span>，那邊是安全區。
+            </div>
+
+            <button id="enter-btn" disabled>地圖載入中...</button>
+            
+            <div id="loading-text">連線至 GitHub 獲取模型...</div>
+
+            <div class="instructions">
+                【操作說明】<br>
+                <span>W A S D</span>：前後左右移動<br>
+                <span>連按兩下 W (或上)</span>：消耗體力加速跑<br>
+                <span>滑鼠</span>：轉動視角<br>
+                <span>ESC</span>：暫停
+            </div>
+
+            <div class="file-upload-wrapper">
+                <label for="file-input" class="custom-file-upload">
+                    ⚙️ 測試其他地圖 (.glb)
+                </label>
+                <input id="file-input" type="file" accept=".glb" />
+            </div>
+        </div>
+    </div>
+
+    <div id="glcanvas"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+        let camera, scene, renderer, pointerLockControls;
+        let currentModel = null;
+        let defaultEnvironment = []; 
+        let baseMoveSpeed = 10.0; 
+
+        // 遊戲狀態與計時器
+        let gameState = 'loading'; // loading, ready, playing, gameover
+        const GAME_TIME_LIMIT = 60; // 60秒
+        let timeRemaining = GAME_TIME_LIMIT;
+        let lastTimeUpdate = 0;
+        let spawnPosition = new THREE.Vector3(0, 0, 0); // 記錄出生點，用於重置
+
+        // NPC 狀態
+        let npcs = [];
+        const npcCount = 20;
+
+        let isExploring = false;
+        let isDragging = false; 
+        let previousMousePosition = { x: 0, y: 0 };
+        const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+        const _vector = new THREE.Vector3(); 
+
+        let moveForward = false;
+        let moveBackward = false;
+        let moveLeft = false;
+        let moveRight = false;
+
+        const maxStamina = 100;
+        let stamina = maxStamina;
+        let isSSprint = false;
+        let lastForwardPressTime = 0;
+        const sprintMultiplier = 2.2; 
+        const staminaDepletionRate = 25; 
+        const staminaRecoveryRate = 15; 
+
+        let prevTime = performance.now();
+        const velocity = new THREE.Vector3();
+        const direction = new THREE.Vector3();
+
+        const raycaster = new THREE.Raycaster();
+        const downVector = new THREE.Vector3(0, -1, 0);
+        const playerHeight = 2.0;
+
+        const uiLayer = document.getElementById('ui-layer');
+        const enterBtn = document.getElementById('enter-btn');
+        const fileInput = document.getElementById('file-input');
+        const loadingText = document.getElementById('loading-text');
+        const crosshair = document.getElementById('crosshair');
+        const staminaContainer = document.getElementById('stamina-container');
+        const staminaBar = document.getElementById('stamina-bar');
+        const timerDisplay = document.getElementById('timer-display');
+        const resultLayer = document.getElementById('result-layer');
+        const resultTitle = document.getElementById('result-title');
+        const resultSub = document.getElementById('result-sub');
+        const retryBtn = document.getElementById('retry-btn');
+
+        init();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+            // 讓背景看起來有一點黃昏/戰火的感覺
+            scene.background = new THREE.Color(0x3a1515); 
+            scene.fog = new THREE.Fog(0x3a1515, 10, 100); 
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 10000);
+            camera.position.set(0, playerHeight, 5); 
+
+            const ambientLight = new THREE.AmbientLight(0xffaaaa, 0.4); // 偏紅的環境光
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffeedd, 0.8);
+            dirLight.position.set(50, 100, -50);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.shadowMap.enabled = true;
+            document.getElementById('glcanvas').appendChild(renderer.domElement);
+
+            createDefaultEnvironment();
+            loadUserMap();
+
+            pointerLockControls = new PointerLockControls(camera, document.body);
+
+            enterBtn.addEventListener('click', enterGame);
+            retryBtn.addEventListener('click', resetGame);
+
+            pointerLockControls.addEventListener('lock', () => {
+                if (gameState === 'ready' || gameState === 'playing') {
+                    isExploring = true;
+                }
+            });
+
+            pointerLockControls.addEventListener('unlock', () => {
+                if (gameState === 'playing') {
+                    exitGame();
+                }
+            });
+
+            // 備用拖曳控制
+            document.addEventListener('mousedown', (event) => {
+                if (!isExploring || pointerLockControls.isLocked) return;
+                isDragging = true;
+                previousMousePosition = { x: event.clientX, y: event.clientY };
+            });
+            document.addEventListener('mouseup', () => { isDragging = false; });
+            document.addEventListener('mouseleave', () => { isDragging = false; });
+            document.addEventListener('mousemove', (event) => {
+                if (!isExploring || !isDragging || pointerLockControls.isLocked) return;
+                const deltaX = event.clientX - previousMousePosition.x;
+                const deltaY = event.clientY - previousMousePosition.y;
+                euler.setFromQuaternion(camera.quaternion);
+                euler.y -= deltaX * 0.004; 
+                euler.x -= deltaY * 0.004; 
+                euler.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, euler.x)); 
+                camera.quaternion.setFromEuler(euler);
+                previousMousePosition = { x: event.clientX, y: event.clientY };
+            });
+
+            document.addEventListener('keydown', (event) => {
+                if (gameState !== 'playing') return;
+                switch (event.code) {
+                    case 'ArrowUp':
+                    case 'KeyW': 
+                        if (!moveForward) { 
+                            const currentTime = performance.now();
+                            if (currentTime - lastForwardPressTime < 300 && stamina > 0) isSSprint = true;
+                            lastForwardPressTime = currentTime;
+                        }
+                        moveForward = true; 
+                        break;
+                    case 'ArrowLeft': case 'KeyA': moveLeft = true; break;
+                    case 'ArrowDown': case 'KeyS': moveBackward = true; break;
+                    case 'ArrowRight': case 'KeyD': moveRight = true; break;
+                    case 'Escape': 
+                        if (isExploring && !pointerLockControls.isLocked) exitGame(); 
+                        break;
+                }
+            });
+
+            document.addEventListener('keyup', (event) => {
+                switch (event.code) {
+                    case 'ArrowUp': case 'KeyW': moveForward = false; isSSprint = false; break;
+                    case 'ArrowLeft': case 'KeyA': moveLeft = false; break;
+                    case 'ArrowDown': case 'KeyS': moveBackward = false; break;
+                    case 'ArrowRight': case 'KeyD': moveRight = false; break;
+                }
+            });
+
+            fileInput.addEventListener('change', handleFileSelect);
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createDefaultEnvironment() {
+            const floorGeo = new THREE.PlaneGeometry(200, 200);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.8 });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+            defaultEnvironment.push(floor);
+
+            const gridHelper = new THREE.GridHelper(200, 100, 0x666666, 0x222222);
+            gridHelper.position.y = 0.01;
+            scene.add(gridHelper);
+            defaultEnvironment.push(gridHelper);
+
+            const boxGeo = new THREE.BoxGeometry(2, 4, 2);
+            const boxMat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.9 });
+            for (let i = 0; i < 40; i++) {
+                const box = new THREE.Mesh(boxGeo, boxMat);
+                box.position.set((Math.random() - 0.5) * 80, 2, (Math.random() - 0.5) * 80);
+                scene.add(box);
+                defaultEnvironment.push(box);
+            }
+        }
+
+        // ==========================================
+        // NPC 系統
+        // ==========================================
+        function clearNPCs() {
+            npcs.forEach(npc => {
+                scene.remove(npc);
+                npc.geometry.dispose();
+                npc.material.dispose();
+            });
+            npcs = [];
+        }
+
+        function spawnNPCs() {
+            clearNPCs();
+            let objectsToIntersect = currentModel ? [currentModel] : defaultEnvironment;
+            if (objectsToIntersect.length === 0) return;
+
+            let box;
+            if (currentModel) {
+                box = new THREE.Box3().setFromObject(currentModel);
+            } else {
+                box = new THREE.Box3().set(new THREE.Vector3(-40, 0, -40), new THREE.Vector3(40, 10, 40));
+            }
+
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+
+            const spreadX = Math.max(20, size.x * 0.4);
+            const spreadZ = Math.max(20, size.z * 0.4);
+
+            for (let i = 0; i < npcCount; i++) {
+                // 使用膠囊形狀模擬市民 (身高約 1.6)
+                const geo = new THREE.CapsuleGeometry(0.4, 0.8, 4, 8); 
+                const mat = new THREE.MeshStandardMaterial({
+                    color: new THREE.Color().setHSL(Math.random(), 0.8, 0.5), // 鮮豔隨機顏色
+                    roughness: 0.7
+                });
+                const npc = new THREE.Mesh(geo, mat);
+
+                // 隨機出生點
+                const randomX = center.x + (Math.random() - 0.5) * spreadX;
+                const randomZ = center.z + (Math.random() - 0.5) * spreadZ;
+
+                // 找尋出生點的地板高度
+                const raycasterInit = new THREE.Raycaster(
+                    new THREE.Vector3(randomX, box.max.y + 50, randomZ),
+                    new THREE.Vector3(0, -1, 0)
+                );
+                const intersectsInit = raycasterInit.intersectObjects(objectsToIntersect, true);
+
+                if (intersectsInit.length > 0) {
+                    npc.position.set(randomX, intersectsInit[0].point.y + 0.8, randomZ);
+                } else {
+                    npc.position.set(randomX, center.y + 0.8, randomZ);
+                }
+
+                // 設定 NPC 的專屬參數
+                npc.userData = {
+                    direction: new THREE.Vector3((Math.random() - 0.5), 0, (Math.random() - 0.5)).normalize(),
+                    speed: 3.0 + Math.random() * 6.0, // 每個人奔跑速度不同
+                    changeTimer: Math.random() * 2.0 // 多久改變一次方向
+                };
+
+                npc.castShadow = true;
+                npc.receiveShadow = true;
+                scene.add(npc);
+                npcs.push(npc);
+            }
+        }
+
+        function loadUserMap() {
+            const url = 'https://raw.githubusercontent.com/Cangyu1211/runnfu/main/runnfu.glb';
+            const loader = new GLTFLoader();
+            
+            loadingText.style.display = 'block';
+
+            loader.load(
+                url,
+                function (gltf) {
+                    defaultEnvironment.forEach(obj => {
+                        scene.remove(obj);
+                        if (obj.geometry) obj.geometry.dispose();
+                        if (obj.material) {
+                            if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+                            else obj.material.dispose();
+                        }
+                    });
+                    defaultEnvironment = [];
+
+                    currentModel = gltf.scene;
+                    scene.add(currentModel);
+                    
+                    setupCameraPosition(currentModel);
+                    spawnNPCs(); // 生成市民
+                    
+                    loadingText.style.display = 'none';
+                    enterBtn.disabled = false;
+                    enterBtn.innerText = "開始逃亡！";
+                    gameState = 'ready';
+                },
+                function (xhr) {
+                    if (xhr.total > 0) {
+                        enterBtn.innerText = `下載地圖 ${Math.round(xhr.loaded / xhr.total * 100)}%`;
+                    } else {
+                        enterBtn.innerText = `下載中 ${(xhr.loaded / 1024 / 1024).toFixed(2)}MB`;
+                    }
+                },
+                function (error) {
+                    loadingText.innerText = 'GitHub 模型載入失敗，已退回預設場景。';
+                    loadingText.style.color = '#ff3333';
+                    enterBtn.disabled = false;
+                    enterBtn.innerText = "進入預設場景";
+                    spawnNPCs(); // 預設場景也要生成市民
+                    gameState = 'ready';
+                }
+            );
+        }
+
+        function setupCameraPosition(model) {
+            const box = new THREE.Box3().setFromObject(model);
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            
+            const highestPoint = box.max.y + 100;
+            const raycasterInit = new THREE.Raycaster(
+                new THREE.Vector3(center.x, highestPoint, center.z),
+                new THREE.Vector3(0, -1, 0)
+            );
+            const intersectsInit = raycasterInit.intersectObject(model, true);
+            
+            if (intersectsInit.length > 0) {
+                spawnPosition.set(center.x, intersectsInit[0].point.y + playerHeight, center.z);
+            } else {
+                spawnPosition.set(center.x, center.y + playerHeight, center.z); 
+            }
+            camera.position.copy(spawnPosition);
+
+            const maxDim = Math.max(size.x, size.y, size.z);
+            if (maxDim > 0) {
+                baseMoveSpeed = Math.max(4.0, Math.min(maxDim * 0.05, 12.0)); 
+                camera.far = maxDim * 5; // 故意縮短能見度增加緊張感
+                camera.updateProjectionMatrix();
+                scene.fog.near = 10;
+                scene.fog.far = maxDim * 1.5;
+            }
+        }
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = Math.floor(seconds % 60).toString().padStart(2, '0');
+            const ms = Math.floor((seconds % 1) * 100).toString().padStart(2, '0');
+            return `${s}:${ms}`; // 顯示 秒:毫秒，更有急迫感
+        }
+
+        function updateTimerUI() {
+            timerDisplay.innerText = formatTime(timeRemaining);
+            if (timeRemaining <= 10 && timeRemaining > 0) {
+                timerDisplay.classList.add('warning-mode');
+            } else {
+                timerDisplay.classList.remove('warning-mode');
+            }
+        }
+
+        function enterGame() {
+            if (enterBtn.disabled) return;
+            
+            if (gameState === 'ready') {
+                // 初次開始，重置時間
+                timeRemaining = GAME_TIME_LIMIT;
+                lastTimeUpdate = performance.now();
+                gameState = 'playing';
+            }
+
+            isExploring = true;
+            uiLayer.style.display = 'none';
+            crosshair.style.display = 'block';
+            staminaContainer.style.display = 'block'; 
+            timerDisplay.style.display = 'block';
+            
+            pointerLockControls.lock(); 
+        }
+
+        function exitGame() {
+            isExploring = false;
+            isDragging = false;
+            isSSprint = false;
+            moveForward = moveBackward = moveLeft = moveRight = false;
+            
+            uiLayer.style.display = 'flex';
+            crosshair.style.display = 'none';
+            staminaContainer.style.display = 'none';
+            timerDisplay.style.display = 'none';
+
+            if (pointerLockControls.isLocked) {
+                pointerLockControls.unlock();
+            }
+
+            if (gameState === 'playing') {
+                document.querySelector('.panel h1').innerText = "遊戲暫停";
+                enterBtn.innerText = "繼續逃亡";
+            }
+        }
+
+        function gameOver(isWin) {
+            gameState = 'gameover';
+            isExploring = false;
+            isSSprint = false;
+            moveForward = moveBackward = moveLeft = moveRight = false;
+            
+            if (pointerLockControls.isLocked) pointerLockControls.unlock();
+
+            crosshair.style.display = 'none';
+            staminaContainer.style.display = 'none';
+            timerDisplay.style.display = 'none';
+            uiLayer.style.display = 'none';
+            
+            resultLayer.style.display = 'flex';
+            
+            if (isWin) {
+                resultTitle.innerText = "逃生成功！";
+                resultTitle.style.color = "#4CAF50";
+                resultSub.innerText = `你逃出了危險區域，剩餘時間: ${formatTime(timeRemaining)}`;
+            } else {
+                resultTitle.innerText = "逃生失敗";
+                resultTitle.style.color = "#ff3333";
+                resultSub.innerText = "飛彈已經落下，你未能及時逃脫...";
+            }
+        }
+
+        function resetGame() {
+            // 重置玩家狀態與位置
+            camera.position.copy(spawnPosition);
+            camera.rotation.set(0,0,0);
+            velocity.set(0,0,0);
+            stamina = maxStamina;
+            timeRemaining = GAME_TIME_LIMIT;
+            
+            spawnNPCs(); // 重新生成一批新的路人
+            
+            // UI 狀態切換
+            resultLayer.style.display = 'none';
+            document.querySelector('.panel h1').innerText = "虎科大逃脫";
+            enterBtn.innerText = "開始逃亡！";
+            gameState = 'ready';
+            
+            // 回到主選單
+            uiLayer.style.display = 'flex';
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            loadingText.style.display = 'block';
+            loadingText.style.color = '#ffca28';
+            enterBtn.style.display = 'none';
+
+            const fileURL = URL.createObjectURL(file);
+            const loader = new GLTFLoader();
+
+            loader.load(
+                fileURL,
+                function (gltf) {
+                    if (currentModel) {
+                        scene.remove(currentModel);
+                    }
+                    defaultEnvironment.forEach(obj => scene.remove(obj));
+                    
+                    currentModel = gltf.scene;
+                    scene.add(currentModel);
+                    
+                    setupCameraPosition(currentModel);
+                    resetGame(); // 載入新圖時重置狀態
+
+                    URL.revokeObjectURL(fileURL);
+                    loadingText.style.display = 'none';
+                    enterBtn.style.display = 'inline-block';
+                }
+            );
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = performance.now();
+            const delta = (time - prevTime) / 1000;
+            let objectsToIntersect = currentModel ? [currentModel] : defaultEnvironment;
+
+            if (gameState === 'playing' && isExploring) {
+                
+                // 處理計時器
+                timeRemaining -= delta;
+                if (timeRemaining <= 0) {
+                    timeRemaining = 0;
+                    gameOver(false); // 時間到，失敗
+                }
+                updateTimerUI();
+
+                // 體力與衝刺邏輯
+                let currentSpeed = baseMoveSpeed;
+                if (isSSprint && moveForward) {
+                    stamina -= staminaDepletionRate * delta;
+                    if (stamina <= 0) {
+                        stamina = 0;
+                        isSSprint = false; 
+                    } else {
+                        currentSpeed = baseMoveSpeed * sprintMultiplier; 
+                    }
+                } else {
+                    stamina += staminaRecoveryRate * delta;
+                    if (stamina > maxStamina) stamina = maxStamina;
+                }
+
+                staminaBar.style.width = `${(stamina / maxStamina) * 100}%`;
+                staminaBar.style.backgroundColor = stamina < 30 ? '#ff3333' : '#4CAF50';
+
+                // ==========================================
+                // 玩家移動邏輯
+                // ==========================================
+                velocity.x -= velocity.x * 10.0 * delta;
+                velocity.z -= velocity.z * 10.0 * delta;
+
+                direction.z = Number(moveForward) - Number(moveBackward);
+                direction.x = Number(moveRight) - Number(moveLeft);
+                direction.normalize(); 
+
+                if (moveForward || moveBackward) velocity.z -= direction.z * (currentSpeed * 15.0) * delta;
+                if (moveLeft || moveRight) velocity.x -= direction.x * (currentSpeed * 15.0) * delta;
+
+                const speed = Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+                if (speed > currentSpeed) {
+                    velocity.x = (velocity.x / speed) * currentSpeed;
+                    velocity.z = (velocity.z / speed) * currentSpeed;
+                }
+
+                const rightVec = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+                const forwardVec = new THREE.Vector3().crossVectors(camera.up, rightVec).normalize();
+                
+                const displacement = new THREE.Vector3()
+                    .addScaledVector(rightVec, -velocity.x * delta)
+                    .addScaledVector(forwardVec, -velocity.z * delta);
+
+                const moveDist = displacement.length();
+                if (moveDist > 0.001) {
+                    const moveDir = displacement.clone().normalize();
+                    const rayOrigin = camera.position.clone();
+                    rayOrigin.y -= playerHeight * 0.5; 
+                    
+                    raycaster.set(rayOrigin, moveDir);
+                    const intersects = raycaster.intersectObjects(objectsToIntersect, true);
+                    const collisionRadius = 0.6; 
+                    
+                    if (intersects.length > 0 && intersects[0].distance < collisionRadius + moveDist) {
+                        if (intersects[0].face) {
+                            const normal = intersects[0].face.normal.clone();
+                            const normalMatrix = new THREE.Matrix3().getNormalMatrix(intersects[0].object.matrixWorld);
+                            normal.applyMatrix3(normalMatrix).normalize();
+                            
+                            const dot = displacement.dot(normal);
+                            if (dot < 0) {
+                                displacement.sub(normal.multiplyScalar(dot));
+                            }
+                        } else {
+                            displacement.set(0, 0, 0);
+                        }
+                    }
+                    camera.position.add(displacement);
+                }
+                
+                // 地面碰撞與重力偵測 (判斷是否逃出地圖)
+                let rayOriginDown = camera.position.clone();
+                rayOriginDown.y -= (playerHeight - 1.0); 
+                
+                raycaster.set(rayOriginDown, downVector);
+                const intersectsDown = raycaster.intersectObjects(objectsToIntersect, true);
+
+                if (intersectsDown.length > 0 && intersectsDown[0].distance < 3.0) {
+                    const groundY = intersectsDown[0].point.y;
+                    const targetY = groundY + playerHeight;
+                    camera.position.y += (targetY - camera.position.y) * 15 * delta;
+                } else {
+                    camera.position.y -= 15.0 * delta;
+                    
+                    // 勝利判定：如果掉落地面超過一定深度，且場景有載入地圖，表示走出了邊界！
+                    if (camera.position.y < spawnPosition.y - 5) {
+                        // 逃出了地圖外，判定勝利！
+                        gameOver(true);
+                    }
+                }
+
+                // ==========================================
+                // NPC 恐慌行為更新
+                // ==========================================
+                npcs.forEach(npc => {
+                    if (!npc.visible) return;
+
+                    // 1. 隨機改變方向 (恐慌亂跑)
+                    npc.userData.changeTimer -= delta;
+                    if (npc.userData.changeTimer <= 0) {
+                        npc.userData.direction.set((Math.random() - 0.5), 0, (Math.random() - 0.5)).normalize();
+                        npc.userData.changeTimer = 0.5 + Math.random() * 2.0; // 每 0.5~2.5 秒改變一次方向
+                    }
+
+                    const npcMoveDir = npc.userData.direction;
+                    const npcSpeed = npc.userData.speed;
+                    
+                    // 2. NPC 牆壁碰撞偵測
+                    const npcRayOrigin = npc.position.clone();
+                    // 發射水平射線探路
+                    raycaster.set(npcRayOrigin, npcMoveDir);
+                    const npcIntersects = raycaster.intersectObjects(objectsToIntersect, true);
+
+                    if (npcIntersects.length > 0 && npcIntersects[0].distance < 1.0) {
+                        // 撞到牆壁，反彈並馬上找新方向
+                        npc.userData.direction.negate();
+                        npc.userData.changeTimer = 1.0;
+                    } else {
+                        // 往前移動
+                        npc.position.addScaledVector(npcMoveDir, npcSpeed * delta);
+                    }
+
+                    // 3. NPC 地面偵測與掉落
+                    let npcDownRay = npc.position.clone();
+                    npcDownRay.y += 0.4; // 從膠囊中心點往下偵測
+                    raycaster.set(npcDownRay, downVector);
+                    const npcFloorHit = raycaster.intersectObjects(objectsToIntersect, true);
+
+                    if (npcFloorHit.length > 0 && npcFloorHit[0].distance < 2.0) {
+                        // 貼合地面 (膠囊半高為 0.8)
+                        const targetY = npcFloorHit[0].point.y + 0.8; 
+                        npc.position.y += (targetY - npc.position.y) * 15 * delta;
+                    } else {
+                        // 摔下去
+                        npc.position.y -= 15.0 * delta; 
+                        if (npc.position.y < spawnPosition.y - 20) {
+                            npc.visible = false; // NPC 掉出地圖，將其隱藏
+                        }
+                    }
+                });
+            }
+
+            prevTime = time;
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
